@@ -259,7 +259,6 @@ export function MapaBrasil(props: Props) {
   const geracoesVisiveis = useRef(new WeakMap<HexagonoMapa, number>())
   const geracaoHexagonos = useRef(0)
   const hexagonosProntos = useRef(false)
-  const municipioPorZoom = useRef<string | null>(null)
   const [satelite, setSatelite] = useState<EstadoSatelitePublico>("carregando")
   const margemAplicada = useRef({ baixo: margemBaixo, direita: props.margemDireita ?? 0 })
   const atual = useRef({ props, porCod: new Map<string, Imovel>(), basicosPorCod: new Map<string, ImovelBasico>() })
@@ -369,16 +368,6 @@ export function MapaBrasil(props: Props) {
         })
         m.on("moveend", () => agendarHexagonosVisiveis(m))
         agendarHexagonosVisiveis(m)
-        m.on("idle", () => {
-          if (m.getZoom() < ZOOM_FAZENDAS || atual.current.props.municipio || !m.getLayer("brasil-mun")) return
-          const p = m.project(m.getCenter())
-          const municipio = m.queryRenderedFeatures(p, { layers: ["brasil-mun"] })[0]
-          const cod = municipio && String(municipio.properties.cod_ibge)
-          if (cod && cod !== municipioPorZoom.current) {
-            municipioPorZoom.current = cod
-            atual.current.props.aoEscolherMunicipio(cod)
-          }
-        })
       }
       // load pode chegar entre as continuações; registra ambos antes de carregar o estilo.
       m.once("load", () => { carregou = true; ativarMapa() })
@@ -617,8 +606,6 @@ export function MapaBrasil(props: Props) {
         : new LngLatBounds([BRASIL[0], BRASIL[1]], [BRASIL[2], BRASIL[3]])
     if (!alvo) return
     enquadramento.current = rota
-    if (municipio && municipioPorZoom.current === municipio) { alvoRef.current = m.getBounds(); return }
-    municipioPorZoom.current = null
     alvoRef.current = alvo
     const padding = { top: 88, left: 48 + (props.margemEsquerda ?? 0), right: 48 + (props.margemDireita ?? 0), bottom: 48 + margemBaixo }
     const cortar = primeiraVez.current || aparelhoFraco()
@@ -1093,10 +1080,8 @@ export function MapaBrasil(props: Props) {
       if (atual.current.props.desenhandoArea) { limparHex(); m.getCanvas().style.cursor = "crosshair"; return }
       const grupo = m.getLayer("oportunidades-circulo") ? m.queryRenderedFeatures(e.point, { layers: ["oportunidades-circulo"] })[0] : undefined
       if (grupo) {
-        const id = grupo.properties.cluster_id as number | undefined
-        if (id === undefined) { atual.current.props.aoEscolherMunicipio(String(grupo.properties.cod_ibge)); return }
-        void (m.getSource("oportunidades") as GeoJSONSource).getClusterExpansionZoom(id).then(z =>
-          m.easeTo({ center: (grupo.geometry as unknown as { coordinates: [number, number] }).coordinates, zoom: Math.min(z + 0.3, ZOOM_FAZENDAS - 0.5), duration: aparelhoFraco() ? 0 : 500 }))
+        limparHex()
+        m.getCanvas().style.cursor = "pointer"
         return
       }
       if (m.getZoom() < ZOOM_FAZENDAS && atual.current.props.hexagonosVisiveis !== false) {
